@@ -10,7 +10,6 @@ static const char *rank_labels[] = {
     "J",  "Q",  "K",  "A"
 };
 
-static const char suit_symbols_single[] = { 'C', 'D', 'H', 'S' };
 
 /* ───────────── Deck Functions ───────────── */
 

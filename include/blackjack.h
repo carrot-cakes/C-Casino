@@ -10,6 +10,17 @@
 #define MIN_BET         5
 #define MAX_BET         500
 
+/* ───────────── Save / Load ───────────── */
+
+#ifndef CASINO_DEFAULT_SAVE
+#define CASINO_DEFAULT_SAVE "casino_save.dat"
+#endif
+
+/* ───────────── Persistence helpers (declared here, defined elsewhere) ───────────── */
+
+int  save_balance(const char *path, int value);
+int  load_balance(const char *path);
+
 /* ───────────── Game States ───────────── */
 
 typedef enum {
@@ -82,6 +93,9 @@ int bj_double(Blackjack *bj);
 /** Dealer plays according to standard rules (hit on < 17). */
 void bj_dealer_play(Blackjack *bj);
 
+/** Evaluate result — returns NULL if dealer still drawing, non-NULL string when done. */
+const char *bj_evaluate_result(Blackjack *bj);
+
 /** Evaluate the result after both hands are final. */
 const char *bj_evaluate(const Blackjack *bj);
 
@@ -91,6 +105,9 @@ void bj_new_round(Blackjack *bj);
 /** Start a completely fresh game. */
 void bj_fresh_game(Blackjack *bj);
 
+/** Synchronous dealer play: deals all remaining cards in one pass without animation delay. */
+void bj_dealer_play_sync(Blackjack *bj);
+
 /* ───────────── Display Helpers ───────────── */
 
 /** Render the dealer's hand as TUI card strings. */
@@ -98,5 +115,13 @@ void bj_render_dealer(const Blackjack *bj, char out[][20], int *count);
 
 /** Render the player's hand as TUI card strings. */
 void bj_render_player(const Blackjack *bj, char out[][20], int *count);
+
+/* ───────────── Persistence (Save / Load) ───────────── */
+
+/** Save balance to disk with anti-cheat checksum. */
+int  save_balance(const char *path, int value);
+
+/** Load saved balance from disk; returns -1 on failure/invalid data. */
+int  load_balance(const char *path);
 
 #endif /* BLACKJACK_H */

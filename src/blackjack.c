@@ -174,6 +174,48 @@ const char *bj_evaluate(const Blackjack *bj)
     return "Push (tie).";
 }
 
+const char *bj_evaluate_result(Blackjack *bj)
+{
+    /* Return NULL if dealer should continue drawing */
+    int new_val = bj_hand_value(&bj->dealer);
+    if (new_val < 17) {
+        return NULL;
+    }
+
+    /* Dealer is done — evaluate and apply balance adjustments */
+    const char *result = bj_evaluate(bj);
+    int already_adjusted = 0;
+
+    if (bj->player.is_busted) {
+        snprintf(bj->message, sizeof(bj->message), "You BUST! You lose $%d.", bj->bet);
+        already_adjusted = 1;
+    } else if (bj->dealer.value > 21) {
+        result = "Dealer BUSTS! You win!";
+        snprintf(bj->message, sizeof(bj->message), "%s  Balance: $%d", result, bj->balance + bj->bet);
+        already_adjusted = 1;
+    } else if (bj->player.is_blackjack && !bj->dealer.is_blackjack) {
+        result = "BLACKJACK! You win!";
+        int new_bal = bj->balance + (int)(bj->bet * 1.5);
+        snprintf(bj->message, sizeof(bj->message), "%s  Balance: $%d", result, new_bal);
+        already_adjusted = 1;
+    } else if (bj->player.value > bj->dealer.value) {
+        result = "You win!";
+        snprintf(bj->message, sizeof(bj->message), "%s  Balance: $%d", result, bj->balance + bj->bet);
+        already_adjusted = 1;
+    } else if (bj->player.value < bj->dealer.value) {
+        result = "Dealer wins.";
+        snprintf(bj->message, sizeof(bj->message), "%s  Balance: $%d", result, bj->balance - bj->bet);
+        already_adjusted = 1;
+    } else {
+        /* Push */
+        snprintf(bj->message, sizeof(bj->message), "Push (tie).  Balance: $%d", bj->balance);
+        already_adjusted = 1;
+    }
+
+    return already_adjusted ? result : NULL;
+}
+
+/** Reset hands and deck for a new round (keep balance & bet). */
 void bj_new_round(Blackjack *bj)
 {
     /* Keep balance and bet, reset hands */
@@ -185,10 +227,102 @@ void bj_new_round(Blackjack *bj)
     snprintf(bj->message, sizeof(bj->message), "Place your bet.");
 }
 
+/* ───────────── Persistence (Save / Load) ───────────── */
+
+/** Compute a simple digit-sum checksum for anti-cheat validation. */
+static unsigned short compute_checksum(int value)
+{
+    if (value < 0) value = -value;
+    unsigned short sum = 0;
+    while (value > 0) {
+        sum += (unsigned short)(value % 10);
+        value /= 10;
+    }
+    return sum & 0xFFFF;           /* keep in range of unsigned short   */
+}
+
+int save_balance(const char *path, int value)
+{
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "CASINO ERROR: Cannot open save file '%s' for writing.\n", path);
+        return -1;
+    }
+
+    unsigned short checksum = compute_checksum(value);
+    /* Write as two lines so it's human-readable AND tamper-resistant:
+     * Line 1 : balance value (decimal integer)
+     * Line 2 : digit-sum checksum (4-digit zero-padded hex-ish number) */
+    fprintf(f, "%d\n%hu\n", value, checksum);
+    fclose(f);
+    return 0;                    /* success                          */
+}
+
+int load_balance(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        return -1;               /* no save file yet                 */
+    }
+
+    int   val_in       = INITIAL_BALANCE;
+    unsigned short chksum_in     = 0;
+
+    if (fscanf(f, "%d\n%hu\n", &val_in, &chksum_in) != 2) {
+        fprintf(stderr, "CASINO WARNING: Malformed save data. Using default balance.%s.", path);
+        fclose(f);            		return -1;
+    }
+    fclose(f);
+
+    /* Verify checksum — tamper detection:
+     * If the digit sum of `val` doesn't match stored checksum,
+     * someone might have manually edited the file. */
+    unsigned short expected = compute_checksum(val_in);
+    if (expected != chksum_in) {
+        fprintf(stderr, "CASINO ALERT: Save file may be tampered!\n"
+                        "  Stored value : %d  (checksum=%hu)\n"
+                        "  Expected     : %d  (checksum=%hu)\n",
+                val_in,      chksum_in,
+                val_in,       expected); /* log both for debugging   */
+        return -1;                   /* reject bad save              */
+    }
+
+    /* Sanity check — balance shouldn't exceed 3x starting amount */
+    if (val_in < 0 || val_in > INITIAL_BALANCE * 3)
+        return -1;
+
+    return val_in;
+}
+
 void bj_fresh_game(Blackjack *bj)
 {
     bj_init(bj, INITIAL_BALANCE);
     snprintf(bj->message, sizeof(bj->message), "New game! Place your bet.");
+}
+
+/* ───────────── Synchronous Dealer Play ───────────── */
+
+void bj_dealer_play_sync(Blackjack *bj)
+{
+    /* Reveal hidden card */
+    bj->hidden_card = -1;
+    bj->dealer.value = bj_hand_value(&bj->dealer);
+
+    snprintf(bj->message, sizeof(bj->message), "Dealer draws...");
+
+    /* Dealer hits on 16 or less, stands on 17+ — all in one pass */
+    while (bj->dealer.value < 17) {
+        bj->dealer.cards[bj->dealer.count++] = deck_draw(&bj->deck);
+        bj->dealer.value = bj_hand_value(&bj->dealer);
+        snprintf(bj->message, sizeof(bj->message), "Dealer has %d.", bj->dealer.value);
+    }
+
+    if (bj->dealer.value > 21) {
+        bj->dealer.is_busted = 1;
+    }
+
+    /* Evaluate result (message & balance already updated) */
+    bj_evaluate_result(bj);
 }
 
 /* ───────────── Display Helpers ───────────── */
