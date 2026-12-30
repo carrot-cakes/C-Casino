@@ -11,154 +11,138 @@
 #define BOX_ROW      1
 #define BOX_COL      2
 
-#define CARD_DRAW_Y  7    /* row where dealer cards start rendering       */
-#define PLAYER_CARD_Y 15  /* row where player cards start rendering     */
-#define CARD_X        8   /* column offset for card grid                */
-#define CARD_SPACING  9   /* columns between each card                    */
 
-/* Card visual dimensions (in terminal cells) */
-#define CV_WIDTH   7
-#define CV_HEIGHT  5
-#define CV_GAP     10
 
 /* ───────────── Rendering Helpers ───────────── */
 
-static void render_card(int row, int col, const Card *card, int face_down)
+/** Draw a simple inline card box like "[A♠]" at the given position. */
+static void draw_inline_card(int row, int col, const Card *card, int face_down)
 {
-    printf("\033[%d;%df\u250C", row, col);          /* top-left corner      */
-    for (int i = 1; i < CV_WIDTH; i++)               /* top border           */
-        printf("\u2500");
-    printf("\u2510\n");                               /* top-right corner + newline   */
-
     if (face_down) {
-        /* Face-down card: cross-hatch pattern */
-        for (int r = 1; r < CV_HEIGHT - 1; r++) {
-            printf("\033[%d;%df\u2502", row + r, col); /* left border     */
-            for (int c = 1; c < CV_WIDTH; c++) {
-                if ((r + c) % 4 == 0)
-                    printf("\033[%d;%df\u2592", row + r, col + c); /* medium shade */
-                else
-                    printf(" ");
-            }
-            printf("\u2502\n");                       /* right border       */
-        }
+        /* Hidden card shows as [ ?? ] with subtle shading */
+        printf("\033[%d;%df", row, col);          /* move cursor              */
+        printf("\u250C\u2500\u2500?\u2500░\u2500 ");
+        for (int i = 0; i < 4; i++)                 /* fill middle cells         */
+            printf(" \u2591");                       /* light shade pattern      */
+        printf("\u2510" );                          /* close right box           */
     } else {
-        const char *rank_str = rank_label(card->rank);
-        int len = strlen(rank_str);
+        const char *rank_str   = rank_label(card->rank);
+        const char *suit_sym   = suit_symbol(card->suit);
 
-        tui_goto(row + 1, col + (CV_WIDTH - len) / 2);
-        printf("%s", rank_str);                      /* rank in center-top   */
-
-        const char *sym = suit_symbol(card->suit);
-        tui_goto(row + 2, col + (CV_WIDTH - 1) / 2);
-        printf("%s", sym);                            /* suit symbol          */
-
-        for (int r = CV_HEIGHT - 3; r < CV_HEIGHT - 1; r++) {
-            printf("\033[%d;%df\u2591", row + r, col);
-            for (int c = 1; c < CV_WIDTH; c++)
-                printf(" ");
-            printf("\n");
-        }
+        /* Build the card text: "[A♠]" or "[10♦]" etc. */
+        int len                = strlen(rank_str) + strlen(suit_sym) + 4; /* brackets+spaces*/
+        tui_goto(row, col);                             /* start position            */
+        printf("[%s%s]", rank_str, suit_sym);          /* print inline card         */
     }
-
-    /* Bottom border */
-    printf("\033[%d;%df\u2514", row + CV_HEIGHT - 1, col);
-    for (int i = 1; i < CV_WIDTH; i++)
-        printf("\u2500");
-    printf("\u2518\n");                              /* bottom-right corner  */
 }
 
-static void render_cards_row(const char *label, int label_row, const Card *cards,
-                             int count, int hidden_idx, int start_y)
+/** Render a row of cards horizontally starting at (row, col). */
+static void render_card_row(const char *label, int label_row,
+                            const Card *cards, int count,
+                            int hidden_idx, int start_col)
 {
-    tui_goto(label_row, CARD_X);
+    /* Print the section label */
+    tui_goto(label_row, start_col - 2);
     printf("%s:", label);
 
+    /* Draw each card in sequence with spacing between them */
     for (int i = 0; i < count; i++) {
-        int face_down = (i == hidden_idx && hidden_idx >= 0);
-        render_card(start_y + i * CV_HEIGHT, CARD_X, &cards[i], face_down);
+        draw_inline_card(label_row + 1, start_col + i * 8, &cards[i],
+                         (i == hidden_idx && hidden_idx >= 0));
     }
 }
 
 /* ───────────── Rendering ───────────── */
 
+/** Main screen renderer - draws everything on one pass. */
 static void render_header(Blackjack *bj)
 {
     tui_box(BOX_ROW, BOX_COL, SCREEN_W, SCREEN_H);
 
-    /* Title bar */
-    tui_printf(BOX_ROW + 1, BOX_COL + 22, "\u2663 \u2666 BLACKJACK \u2665 \u2663");
+    /* ── Title bar (row 2) ── */
+    tui_printf(BOX_ROW + 1, BOX_COL + 20,
+               "\u2663 \u2666 BLACKJACK \u2665 \u2663");
 
-    /* Dealer section label and value */
-    int dr = BOX_ROW + 4;
-    tui_goto(dr, BOX_COL + 3);
-    printf("DEALER:");
+    int cur_y = BOX_ROW + 4;                          /* current drawing row       */
 
-    if (bj->dealer.is_busted) {
-        tui_goto(dr + 1, BOX_COL + 3);
-        printf("\u2500\u2500 %d", bj->dealer.value);
-    } else if (bj->state == STATE_RESULT || bj->hidden_card < 0) {
-        tui_goto(dr + 1, BOX_COL + 3);
-        printf("\u2500\u2500 %d", bj->dealer.value);
+    /* ── Dealer section ── */
+    render_card_row("DEALER", cur_y,
+                    bj->dealer.cards, bj->dealer.count,
+                    bj->hidden_card, BOX_COL + 3);
+
+    /* Show dealer value below the cards (revealed or hidden) */
+    if (bj->dealer.is_busted || bj->state == STATE_RESULT &&
+        bj->hidden_card < 0) {
+        tui_goto(cur_y + 4, BOX_COL + 15);
+        printf("Value: %d", bj->dealer.value);
     } else {
         int first_val = rank_value(bj->dealer.cards[0].rank);
-        tui_goto(dr + 1, BOX_COL + 3);
-        printf("\u2500\u2500 %d+?", first_val);
+        tui_goto(cur_y + 4, BOX_COL + 15);
+        printf("Value: %d+? (hidden card)", first_val);
     }
 
-    /* Player section label and value */
-    int pr = dr + (bj->dealer.count > 4 ? 6 : 4) * CV_HEIGHT / 2;
-    if (pr < CARD_X + 8) pr = CARD_X + 8;           /* ensure below dealer   */
-    tui_goto(pr, BOX_COL + 3);
-    printf("PLAYER:");
-    tui_goto(pr + 1, BOX_COL + 3);
-    printf("\u2500\u2500 %d", bj->player.value);
+    cur_y += 6;                                       /* move down past dealer cards */
 
-    /* Balance & Bet info line */
-    tui_printf(dr + 4, BOX_COL + 3, "Balance: $%d   |   Current bet: $%d%s",
-               bj->balance, bj->bet,
-               (bj->action == ACTION_DOUBLE) ? " [DOUBLED]" : "");
+    /* ── Player section ── */
+    render_card_row("PLAYER", cur_y,
+                    bj->player.cards, bj->player.count,
+                    -1, BOX_COL + 3);                   /* player cards always visible   */
 
-    /* Message display area */
-    int msg_row = pr + CV_HEIGHT;
-    if (msg_row > SCREEN_H - 6) msg_row = SCREEN_H - 6;
-    tui_goto(msg_row, BOX_COL + 10);
-    printf("%s", bj->message);
+    if (bj->play.er.is_busted) {
+        tui_goto(cur_y + 4, BOX_COL + 15);
+        printf("Value: %d \u2718 BUST!", bj->play.er.value);
+    } else {
+        tui_goto(cur_y + 4, BOX_COL + 15);
+        printf("Value: %d", bj->play.er.value);
+    }
 
-    /* Render dealer cards row */
-    render_cards_row("DEALER", dr + 2, bj->dealer.cards,
-                     bj->dealer.count, bj->hidden_card, CARD_DRAW_Y);
+    cur_y += 6;                                       /* move down past player cards   */
 
-    /* Render player cards row below */
-    int pcard_y = CARD_DRAW_Y + (bj->dealer.count * CV_HEIGHT / 2) + 4;
-    if (pcard_y < CARD_X + 8) pcard_y += 3;
-    render_cards_row("PLAYER", pcard_y - 6, bj->player.cards,
-                     bj->player.count, -1, pcard_y);
+    /* ── Balance / Bet info line ── */
+    tui_printf(cur_y, BOX_COL + 3,
+               "Balance: $%d   |   Current bet: $%d",
+               bj->balance, bj->bet);             
 
-    /* Action buttons at bottom of box */
-    tui_goto(SCREEN_H - 3, BOX_COL + 5);
+    if (bj->action == ACTION_DOUBLE) {
+        printf(" [DOUBLED]");                        
+    } else if (bj->state == STATE_BETTING) {
+        printf("\tPlace your bet.");                  /* betting hint                   */
+    }
+
+    cur_y += 2;                                       /* move down for message          */
+
+    /* ── Message area ── */
+    tui_goto(cur_y + 1, BOX_COL + 5);
+    printf("%s", bj->message);                      /* result / status text           */
+
+    /* ── Action buttons at bottom ── */
+    int btn_row = SCREEN_H - 4;
+    tui_goto(btn_row, BOX_COL + 6);
     switch (bj->state) {
         case STATE_BETTING:
-            printf("[D]EAL  [R]EBET ($%d)", bj->bet);
+            printf("[D]EAL   [R]EBET ($%d)", bj->bet);
             break;
         case STATE_PLAYER_TURN:
-            printf("[H]IT   [S]TAND   [D]OUBLE");
+            if (!bj->play.er.is_busted)              
+                printf("[H]IT   [S]TAND   [D]OUBLE");
+            else
+                printf("BUST! Dealer wins.");          /* player already busted           */
             break;
         case STATE_DEALER_TURN:
             printf("Dealer is playing...");
             break;
         case STATE_RESULT:
             if (bj->balance < MIN_BET)
-                printf("[N]EW GAME  [Q]UIT");
+                printf("[N]EW GAME  [Q]UIT");         
             else
-                printf("[N]EW HAND  [Q]UIT");
+                printf("[N]EW HAND  [Q]UIT");          
             break;
         default:
-            printf("[?] ...");
+            printf("... waiting ...");                  
             break;
     }
 
-    /* Status indicator */
+    /* ── Bottom status bar ── */
     tui_goto(SCREEN_H - 1, BOX_COL + 3);
     printf("\u2502 Press ESC to quit at any time. \u2502 ");
 }
