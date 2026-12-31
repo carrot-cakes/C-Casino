@@ -67,7 +67,16 @@ void tui_draw_hand(int row, int col, const Card *hand, int count, int hidden_ind
 void casino_beep(unsigned int hz, unsigned int ms);
 
 /* Predefined sound effects for game actions. */
-casino_sound_t;
+
+typedef enum {
+	SOUND_DEAL,	SOUND_HIT,		SOUND_STAND,
+	SOUND_DOUBLE,	SOUND_WIN,		SOUND_LOSE,
+	SOUND_BUST,		SOUND_QUIT,		SOUND_BET_UP,
+	SOUND_BET_DOWN,	SOUND_NEW_HAND,	SOUND_REBET
+} casino_sound_t;
+
+/** Play a predefined sound effect. */
+void play_sound(casino_sound_t snd);o_sound_t;
 typenum { SOUND_DEAL,	SOUND_HIT,		SOUND_STAND,
 		SOUND_DOUBLE,	SOUND_WIN,		SOUND_LOSE,
 		SOUND_BUST,		SOUND_QUIT,		SOUND_BET_UP,
