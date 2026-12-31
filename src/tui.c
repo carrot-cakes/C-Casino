@@ -1,5 +1,35 @@
 #include "tui.h"
 
+/* ───────────── Audio / IBM PC Speaker Beeps ───────────── */
+
+static int beep_fd = -1;
+
+void casino_beep(unsigned int hz, unsigned int ms)
+{
+	if (hz == 0 || ms == 0) return;       /* no-op for silence      */
+
+	if (beep_fd < 0) {
+		beep_fd = open("/dev/pcspkr", O_WRONLY | O_NONBLOCK);
+	}
+	if (beep_fd >= 0) {
+		ioctl(beep_fd, SNDCTL_TIMER_RATE, hz);
+	}
+
+	usleep(ms * 1000);                      /* sleep for duration     */
+}
+
+void tui_play_beeps(void)
+{
+	/* Close the pcspkr fd so next beep starts fresh tone */
+	if (beep_fd >= 0) { close(beep_fd); beep_fd = -1; }
+}
+
+static void play_note(unsigned int hz, unsigned int ms)
+{
+	casino_beep(hz, ms);
+	tui_play_beeps();                       /* stop before returning  */
+}
+
 /* ───────────── Terminal Mode ───────────── */
 
 static struct termios orig_termios;

@@ -13,7 +13,7 @@
 /* ───────────── Save / Load ───────────── */
 
 #ifndef CASINO_DEFAULT_SAVE
-#define CASINO_DEFAULT_SAVE "casino_save.dat"
+#define CASINO_DEFAULT_SAVE "~/.config/casino/casino_save.dat"
 #endif
 
 /* ───────────── Persistence helpers (declared here, defined elsewhere) ───────────── */

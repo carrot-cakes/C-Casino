@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 /* ───────────── Constants ───────────── */
 
@@ -175,6 +176,10 @@ static void adjust_bet(Blackjack *bj, char input)
 int main(void)
 {
     Blackjack bj;
+
+    /* Ensure the save directory exists */
+    mkdir("~/.config/casino", 0755);
+
     /* Try loading saved balance first */
     int starting_balance = INITIAL_BALANCE;
     const char *save_path = getenv("CASINO_SAVE_PATH");
