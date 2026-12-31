@@ -333,7 +333,7 @@ void bj_render_dealer(const Blackjack *bj, char out[][20], int *count)
         Card c = bj->dealer.cards[i];
         if (i == 1 && !bj->dealer.is_busted && bj->state != STATE_RESULT) {
             /* Hidden card */
-            snprintf(out[*count], 20, "??");
+            snprintf(out[*count], 20, "[?]");
         } else {
             char label[4];
             snprintf(label, sizeof(label), "%s", rank_label(c.rank));
