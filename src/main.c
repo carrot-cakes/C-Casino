@@ -15,28 +15,25 @@
 
 /* ───────────── Rendering Helpers ───────────── */
 
-/** Draw a simple inline card box like "[A♠]" at the given position. */
+/** Draw a simple inline card box like "[A♠]" or "[# ]".
+ * Compact single-line cards — easy to scan quickly in TUI.      */
 static void draw_inline_card(int row, int col, const Card *card, int face_down)
 {
     if (face_down) {
-        /* Hidden card shows as [ ?? ] with subtle shading */
-        printf("\033[%d;%df", row, col);          /* move cursor              */
-        printf("\u250C\u2500\u2500?\u2500░\u2500 ");
-        for (int i = 0; i < 4; i++)                 /* fill middle cells         */
-            printf(" \u2591");                       /* light shade pattern      */
-        printf("\u2510" );                          /* close right box           */
+        /* Simple hidden card: just [# ] — clean and readable */
+        tui_goto(row, col);
+        printf("[#  ]");
     } else {
-        const char *rank_str   = rank_label(card->rank);
-        const char *suit_sym   = suit_symbol(card->suit);
+        const char *rank_str = rank_label(card->rank);
+        const char *suit_sym = suit_symbol(card->suit);
 
-        /* Build the card text: "[A♠]" or "[10♦]" etc. */
-        int len                = strlen(rank_str) + strlen(suit_sym) + 4; /* brackets+spaces*/
-        tui_goto(row, col);                             /* start position            */
-        printf("[%s%s]", rank_str, suit_sym);          /* print inline card         */
+        tui_goto(row, col);
+        printf("[%s%s]", rank_str, suit_sym);          /* "[A♠]" or "[10♦]"     */
     }
 }
 
-/** Render a row of cards horizontally starting at (row, col). */
+/** Render a row of cards horizontally starting at (row, col).
+ * Cards spaced every 6 columns — enough for "[AK]\u25a0" and "[10\u2666]".   */
 static void render_card_row(const char *label, int label_row,
                             const Card *cards, int count,
                             int hidden_idx, int start_col)
@@ -45,9 +42,10 @@ static void render_card_row(const char *label, int label_row,
     tui_goto(label_row, start_col - 2);
     printf("%s:", label);
 
-    /* Draw each card in sequence with spacing between them */
+    /* Draw each card in sequence with compact spacing between them */
     for (int i = 0; i < count; i++) {
-        draw_inline_card(label_row + 1, start_col + i * 8, &cards[i],
+        draw_inline_card(label_row + 1, start_col + i * 6,
+                         &cards[i],
                          (i == hidden_idx && hidden_idx >= 0));
     }
 }
@@ -70,9 +68,11 @@ static void render_header(Blackjack *bj)
                     bj->dealer.cards, bj->dealer.count,
                     bj->hidden_card, BOX_COL + 3);
 
-    /* Show dealer value below the cards (revealed or hidden) */
-    if (bj->dealer.is_busted || bj->state == STATE_RESULT &&
-        bj->hidden_card < 0) {
+    /* Show dealer value below the cards.
+     * While dealing or while a card is still hidden: show first-card value only.
+     * After reveal / result: show full hand value.                           */
+    if ((bj->dealer.is_busted || bj->hidden_card < 0) &&
+        !(bj->state != STATE_RESULT)) {
         tui_goto(cur_y + 4, BOX_COL + 15);
         printf("Value: %d", bj->dealer.value);
     } else {
@@ -88,12 +88,12 @@ static void render_header(Blackjack *bj)
                     bj->player.cards, bj->player.count,
                     -1, BOX_COL + 3);                   /* player cards always visible   */
 
-    if (bj->play.er.is_busted) {
+    if (bj->player.is_busted) {
         tui_goto(cur_y + 4, BOX_COL + 15);
-        printf("Value: %d \u2718 BUST!", bj->play.er.value);
+        printf("Value: %d X BUST!", bj->player.value);
     } else {
         tui_goto(cur_y + 4, BOX_COL + 15);
-        printf("Value: %d", bj->play.er.value);
+        printf("Value: %d", bj->player.value);
     }
 
     cur_y += 6;                                       /* move down past player cards   */
@@ -123,7 +123,7 @@ static void render_header(Blackjack *bj)
             printf("[D]EAL   [R]EBET ($%d)", bj->bet);
             break;
         case STATE_PLAYER_TURN:
-            if (!bj->play.er.is_busted)              
+            if (!bj->player.is_busted)              
                 printf("[H]IT   [S]TAND   [D]OUBLE");
             else
                 printf("BUST! Dealer wins.");          /* player already busted           */
@@ -305,29 +305,32 @@ int main(void)
         render_header(&bj);
         fflush(stdout);
 
-        /* Dealer turn animation cycle */
-        if (bj.state == STATE_DEALER_TURN) {
-            int new_card_drawn     = 0;
-            const char *eval_result = NULL;
+    /* Dealer turn animation cycle.
+     * Each iteration draws ONE card (if needed), then evaluates,
+     * with a brief delay between each draw for readability.          */
+    if (bj.state == STATE_DEALER_TURN) {
+        int new_card_drawn = 0;
 
-            /* Step A: draw one card if needed */
-            if (!dealer_draw_pending && bj.dealer.value < 17) {
-                Card drawn = deck_draw(&bj.deck);
-                if (drawn.rank != RANK_2 || drawn.suit != SUIT_CLUBS) {   /* not sentinel    */
-                    bj.dealer.cards[bj.dealer.count++] = drawn;
-                    bj.dealer.value                  = bj_hand_value(&bj.dealer);
-                    snprintf(bj.message, sizeof(bj.message), "Dealer draws %s (%d).",
-                             rank_label(drawn.rank), bj.dealer.value);
-                    new_card_drawn                 = 1;
-                    dealer_draw_pending            = 1;
-                }
+        /* Step A — draw one card only when we haven't already drawn this cycle
+         * AND the dealer still needs to hit (< 17).                         */
+        if (!dealer_draw_pending && bj.dealer.value < 17) {
+            Card drawn = deck_draw(&bj.deck);
+            if (drawn.rank != RANK_2 || drawn.suit != SUIT_CLUBS) {   /* not sentinel */
+                bj.dealer.cards[bj.dealer.count++] = drawn;
+                bj.dealer.value                    = bj_hand_value(&bj.dealer);
+                snprintf(bj.message, sizeof(bj.message), "Dealer draws %s (%d).",
+                         rank_label(drawn.rank), bj.dealer.value);
+                new_card_drawn                     = 1;
+                dealer_draw_pending                = 1;
             }
-
-            /* Step B: evaluate result — only if no card was just drawn this cycle*/
+        } else {
+            /* Value is already >= 17 or we just drew — check if done.     */
             if (!new_card_drawn && !round_ended) {
+                const char *eval_result = NULL;
+
                 eval_result    = bj_evaluate_result(&bj);
                 if (eval_result != NULL) {
-                    /* Apply balance adjustments */
+                    /* Apply balance adjustments (once per round)              */
                     if      (bj.player.is_busted)          { bj.balance -= bj.bet;
                         snprintf(bj.message, sizeof(bj.message), "You BUST! Dealer wins."); }
                     else if (bj.dealer.value > 21)         {
@@ -348,10 +351,13 @@ int main(void)
                     result_applied           = 1;
                     round_ended              = 1;
                 }
+            } else {
+                round_ended    = 0;   /* reset so we don't get stuck          */
             }
+        }
 
-            usleep(200000);                             /* ~250ms per card cycle     */
-            dealer_draw_pending    = 0;                 /* reset for next draw         */
+        usleep(250000);                             /* ~250ms per card cycle     */
+        dealer_draw_pending    = 0;                 /* reset for next draw         */
         } else {
             usleep(10000);                              /* short idle sleep             */
         }
