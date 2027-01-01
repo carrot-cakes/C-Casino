@@ -26,11 +26,38 @@ void tui_play_beeps(void)
 
 static void play_note(unsigned int hz, unsigned int ms)
 {
-	casino_beep(hz, ms);
-	tui_play_beeps();                       /* stop before returning  */
+    casino_beep(hz, ms);
+    tui_play_beeps();                       /* stop before returning  */
 }
 
-/* ───────────── Terminal Mode ───────────── */
+/* Sound Definitions (IBM PC speaker frequencies) - mimics CRT buzzer sounds from the 90s. */
+
+typedef struct { const Note notes[3]; int count; } SoundSeq;
+#define N(f,d) {(f),(d)}
+
+static const SoundSeq SOUNDS[] = {{
+    [SOUND_DEAL]     = { {{N(800,150)}} },   // card deal thunk          
+    [SOUND_HIT]      = { {{N(600,200)}} },   // draw a card              
+    [SOUND_STAND]    = { {{N(400,300)}} },   // low thud                 
+    [SOUND_DOUBLE]   = { {{N(700,100), N(900,100)}}, 2 }, // ascending ding-ding
+    [SOUND_WIN]      = { {{N(880,100), N(1100,100), N(1320,150)}}, 3 }, // rising triad
+    [SOUND_LOSE]     = { {{N(660,150), N(440,200)}}, 2 },
+    [SOUND_BUST]     = { {{N(900,80), N(700,80), N(500,200)}}, 3 }, // harsh falling buzz
+    [SOUND_QUIT]     = { {{N(300,400)}} },   // long low fade            
+    [SOUND_BET_UP]   = { {{N(1000,60)}} },   // sharp high click         
+    [SOUND_BET_DOWN] = { {{N(700,60)}} },    // slightly lower click     
+    [SOUND_NEW_HAND] = { {{N(880,150), N(1200,150)}}, 2 },
+    [SOUND_REBET]    = { {{N(950,120)}} },
+}};
+
+void play_sound(casino_sound_t snd)
+{
+    if ((int)snd < 0 || (int)snd >= SOUND_COUNT) return;
+    const SoundSeq *seq = &SOUNDS[snd];
+    for (int i = 0; i < seq->count; i++) {
+        play_note(seq->notes[i].freq, seq->notes[i].dur);
+    }
+}
 
 static struct termios orig_termios;
 
