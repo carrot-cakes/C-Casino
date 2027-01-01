@@ -222,6 +222,7 @@ void bj_new_round(Blackjack *bj)
     bj->dealer.count   = 0;
     bj->player.count   = 0;
     bj->deck.top       = 0;       /* reuse current deck order */
+    deck_shuffle(&bj->deck);      /* reshuffles deck */
     bj->state          = STATE_BETTING;
     bj->action         = ACTION_NONE;
     snprintf(bj->message, sizeof(bj->message), "Place your bet.");
