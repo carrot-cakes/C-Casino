@@ -52,7 +52,7 @@ void deck_shuffle(Deck *deck)
     Card temp;
 
     for (i = MAX_DECK_SIZE - 1; i > 0; i--) {
-        j = rand() % (i + 1);
+        j = rand() % (i + 1); // BUG: not true random, fix the shuffle
         temp = deck->cards[i];
         deck->cards[i] = deck->cards[j];
         deck->cards[j] = temp;
