@@ -32,9 +32,9 @@
 static void draw_inline_card(int row, int col, const Card *card, int face_down)
 {
     if (face_down) {
-        /* Simple hidden card: just [# ] — clean and readable */
+        /* Simple hidden card: [?]—clean and readable */
         tui_goto(row, col);
-        printf("[#  ]");
+        printf("[?]");
     } else {
         const char *rank_str = rank_label(card->rank);
         const char *suit_sym = suit_symbol(card->suit);

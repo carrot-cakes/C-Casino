@@ -3,7 +3,13 @@
 
 /* ───────────── Audio / IBM PC Speaker Beeps ───────────── */
 
-static int beep_fd = -1;
+#ifndef KIOCSOUND
+#define KIOCSOUND    _IOW('K', 0x4B, int)
+#endif
+
+/* ───────────── Audio / IBM PC Speaker Beeps ───────────── */
+
+int beep_fd = -1;
 
 void casino_beep(unsigned int hz, unsigned int ms)
 {
@@ -13,7 +19,7 @@ void casino_beep(unsigned int hz, unsigned int ms)
 		beep_fd = open("/dev/pcspkr", O_WRONLY | O_NONBLOCK);
 	}
 	if (beep_fd >= 0) {
-		ioctl(beep_fd, SNDCTL_TIMER_RATE, hz);
+		ioctl(beep_fd, KIOCSOUND, &hz);
 	}
 
 	usleep(ms * 1000);                      /* sleep for duration     */
