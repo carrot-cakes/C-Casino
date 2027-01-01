@@ -7,7 +7,7 @@
 
 #define MAX_HAND_SIZE   8
 #define INITIAL_BALANCE 1000
-#define MIN_BET         5
+#define MIN_BET         10
 #define MAX_BET         500
 
 /* ───────────── Save / Load ───────────── */
