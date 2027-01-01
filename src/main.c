@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <time.h>
 
 /* ───────────── Constants ───────────── */
 
@@ -113,10 +114,10 @@ static void render_header(Blackjack *bj)
     /* ── Balance / Bet info line ── */
     tui_printf(cur_y, BOX_COL + 3,
                "Balance: $%d   |   Current bet: $%d",
-               bj->balance, bj->bet);             
+               bj->balance, bj->bet);
 
     if (bj->action == ACTION_DOUBLE) {
-        printf(" [DOUBLED]");                        
+        printf(" [DOUBLED]");
     } else if (bj->state == STATE_BETTING) {
         printf("\tPlace your bet.");                  /* betting hint                   */
     }
@@ -135,7 +136,7 @@ static void render_header(Blackjack *bj)
             printf("[D]EAL   [R]EBET ($%d)", bj->bet);
             break;
         case STATE_PLAYER_TURN:
-            if (!bj->player.is_busted)              
+            if (!bj->player.is_busted)
                 printf("[H]IT   [S]TAND   [D]OUBLE");
             else
                 printf("BUST! Dealer wins.");          /* player already busted           */
@@ -145,12 +146,12 @@ static void render_header(Blackjack *bj)
             break;
         case STATE_RESULT:
             if (bj->balance < MIN_BET)
-                printf("[N]EW GAME  [Q]UIT");         
+                printf("[N]EW GAME  [Q]UIT");
             else
-                printf("[N]EW HAND  [Q]UIT");          
+                printf("[N]EW HAND  [Q]UIT");
             break;
         default:
-            printf("... waiting ...");                  
+            printf("... waiting ...");
             break;
     }
 
@@ -186,6 +187,7 @@ static void adjust_bet(Blackjack *bj, char input)
 
 int main(void)
 {
+    srand(time(NULL));
     Blackjack bj;
 
     /* Ensure the save directory exists */
