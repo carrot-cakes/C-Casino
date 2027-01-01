@@ -7,8 +7,6 @@
 #define KIOCSOUND    _IOW('K', 0x4B, int)
 #endif
 
-/* ───────────── Audio / IBM PC Speaker Beeps ───────────── */
-
 int beep_fd = -1;
 
 void casino_beep(unsigned int hz, unsigned int ms)
