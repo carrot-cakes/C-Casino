@@ -15,7 +15,10 @@
 #include <time.h>
 #include <termios.h>
 #include <sys/select.h>
-#include <soundcard.h>
+#include <stdbool.h>
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <sys/soundcard.h>
 
 /* ───────────── Terminal Mode Helpers ───────────── */
 
@@ -72,7 +75,9 @@ typedef enum {
 	SOUND_DEAL,	SOUND_HIT,		SOUND_STAND,
 	SOUND_DOUBLE,	SOUND_WIN,		SOUND_LOSE,
 	SOUND_BUST,		SOUND_QUIT,		SOUND_BET_UP,
-	SOUND_BET_DOWN,	SOUND_NEW_HAND,	SOUND_REBET
+	SOUND_BET_DOWN,	SOUND_NEW_HAND,	SOUND_REBET,
+
+	SOUND_COUNT  /* sentinel for bounds checking */
 } casino_sound_t;
 
 /** Play a predefined sound effect. */

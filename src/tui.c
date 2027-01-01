@@ -1,4 +1,5 @@
 #include "tui.h"
+#include <fcntl.h>
 
 /* ───────────── Audio / IBM PC Speaker Beeps ───────────── */
 
@@ -32,30 +33,76 @@ static void play_note(unsigned int hz, unsigned int ms)
 
 /* Sound Definitions (IBM PC speaker frequencies) - mimics CRT buzzer sounds from the 90s. */
 
-typedef struct { const Note notes[3]; int count; } SoundSeq;
-#define N(f,d) {(f),(d)}
-
-static const SoundSeq SOUNDS[] = {{
-    [SOUND_DEAL]     = { {{N(800,150)}} },   // card deal thunk          
-    [SOUND_HIT]      = { {{N(600,200)}} },   // draw a card              
-    [SOUND_STAND]    = { {{N(400,300)}} },   // low thud                 
-    [SOUND_DOUBLE]   = { {{N(700,100), N(900,100)}}, 2 }, // ascending ding-ding
-    [SOUND_WIN]      = { {{N(880,100), N(1100,100), N(1320,150)}}, 3 }, // rising triad
-    [SOUND_LOSE]     = { {{N(660,150), N(440,200)}}, 2 },
-    [SOUND_BUST]     = { {{N(900,80), N(700,80), N(500,200)}}, 3 }, // harsh falling buzz
-    [SOUND_QUIT]     = { {{N(300,400)}} },   // long low fade            
-    [SOUND_BET_UP]   = { {{N(1000,60)}} },   // sharp high click         
-    [SOUND_BET_DOWN] = { {{N(700,60)}} },    // slightly lower click     
-    [SOUND_NEW_HAND] = { {{N(880,150), N(1200,150)}}, 2 },
-    [SOUND_REBET]    = { {{N(950,120)}} },
-}};
+static const unsigned int FREQ_DEAL     = 800;
+static const unsigned int DUR_DEAL      = 150;
+static const unsigned int FREQ_HIT      = 600;
+static const unsigned int DUR_HIT       = 200;
+static const unsigned int FREQ_STAND    = 400;
+static const unsigned int DUR_STAND     = 300;
+static const unsigned int FREQ_DOUBLE_1 = 700;
+static const unsigned int FREQ_DOUBLE_2 = 900;
+static const unsigned int DUR_DOUBLE_N  = 100;
+static const unsigned int FREQ_WIN_1    = 880;
+static const unsigned int FREQ_WIN_2    = 1100;
+static const unsigned int FREQ_WIN_3    = 1320;
+static const unsigned int DUR_WIN       = 100;
+static const unsigned int DUR_WIN_LONG  = 150;
+static const unsigned int FREQ_LOSE_1   = 660;
+static const unsigned int FREQ_LOSE_2   = 440;
+static const unsigned int DUR_LOSE      = 150;
+static const unsigned int DUR_LOSE_2    = 200;
+static const unsigned int FREQ_BUST_1   = 900;
+static const unsigned int FREQ_BUST_2   = 700;
+static const unsigned int FREQ_BUST_3   = 500;
+static const unsigned int DUR_BUST_N    = 80;
+static const unsigned int DUR_BUST_LAST = 200;
+static const unsigned int FREQ_QUIT     = 300;
+static const unsigned int DUR_QUIT      = 400;
+static const unsigned int FREQ_BET_UP   = 1000;
+static const unsigned int FREQ_BET_DOWN = 700;
+static const unsigned int FREQ_NEW_HAND_1= 880;
+static const unsigned int FREQ_NEW_HAND_2= 1200;
+static const unsigned int DUR_NEW_N     = 150;
+static const unsigned int FREQ_REBET    = 950;
+static const unsigned int DUR_REBET     = 120;
 
 void play_sound(casino_sound_t snd)
 {
     if ((int)snd < 0 || (int)snd >= SOUND_COUNT) return;
-    const SoundSeq *seq = &SOUNDS[snd];
-    for (int i = 0; i < seq->count; i++) {
-        play_note(seq->notes[i].freq, seq->notes[i].dur);
+
+    switch (snd) {
+        case SOUND_DEAL:
+            play_note(FREQ_DEAL, DUR_DEAL); break;
+        case SOUND_HIT:
+            play_note(FREQ_HIT, DUR_HIT); break;
+        case SOUND_STAND:
+            play_note(FREQ_STAND, DUR_STAND); break;
+        case SOUND_DOUBLE:
+            play_note(FREQ_DOUBLE_1, DUR_DOUBLE_N);
+            play_note(FREQ_DOUBLE_2, DUR_DOUBLE_N); break;
+        case SOUND_WIN:
+            play_note(FREQ_WIN_1,   DUR_WIN);
+            play_note(FREQ_WIN_2,   DUR_WIN);
+            play_note(FREQ_WIN_3,   DUR_WIN_LONG); break;
+        case SOUND_LOSE:
+            play_note(FREQ_LOSE_1,  DUR_LOSE);
+            play_note(FREQ_LOSE_2,  DUR_LOSE_2); break;
+        case SOUND_BUST:
+            play_note(FREQ_BUST_1,  DUR_BUST_N);
+            play_note(FREQ_BUST_2,  DUR_BUST_N);
+            play_note(FREQ_BUST_3,  DUR_BUST_LAST); break;
+        case SOUND_QUIT:
+            play_note(FREQ_QUIT,    DUR_QUIT); break;
+        case SOUND_BET_UP:
+            play_note(FREQ_BET_UP,  60);   break;
+        case SOUND_BET_DOWN:
+            play_note(FREQ_BET_DOWN, 60);  break;
+        case SOUND_NEW_HAND:
+            play_note(FREQ_NEW_HAND_1,DUR_NEW_N);
+            play_note(FREQ_NEW_HAND_2,DUR_NEW_N); break;
+        case SOUND_REBET:
+            play_note(FREQ_REBET,   DUR_REBET); break;
+        default: break;
     }
 }
 
@@ -74,8 +121,12 @@ void tui_setup(void)
 
 void tui_cleanup(void)
 {
-    tcsetattr(STDIN_FILENO, TCSAFLUSH, &orig_termios);
-    printf("\n"); /* ensure final newline */
+	tcsetattr(STDIN_FILENO, TCSAFLUSH, &orig_termios);
+
+	/* Close pcspkr device */
+	if (beep_fd > 0) { close(beep_fd); beep_fd = -1; }
+
+	printf("\n"); /* ensure final newline */
 }
 
 void tui_clear_screen(void)
